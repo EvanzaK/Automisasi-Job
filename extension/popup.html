@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Temu Autofill Companion</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="header">
+        <div class="brand">
+          <span class="logo-dot" aria-hidden="true">T</span>
+          <div>
+            <h1>Temu Companion</h1>
+            <p id="conn-badge" class="sub">Belum terhubung</p>
+          </div>
+        </div>
+        <button id="btn-logout" class="btn-ghost hidden" type="button">Keluar</button>
+      </header>
+
+      <div id="status-box" class="status hidden" role="status"></div>
+
+      <!-- Login View -->
+      <section id="view-login" class="card">
+        <label class="field">
+          <span>URL Server Temu</span>
+          <input
+            id="input-url"
+            type="url"
+            value="https://temu-asisten-lamaran.autopelamaran.workers.dev"
+          />
+        </label>
+        <label class="field">
+          <span>Kata sandi Mode Pribadi</span>
+          <input id="input-password" type="password" placeholder="Masukkan OWNER_PASSWORD" />
+        </label>
+        <button id="btn-login" class="btn-primary" type="button">Hubungkan ke Temu</button>
+      </section>
+
+      <!-- Main Actions View -->
+      <section id="view-main" class="stack hidden">
+        <div class="card">
+          <h2>1. Tangkap &amp; Screening Lowongan</h2>
+          <p class="hint">
+            Baca judul, perusahaan, dan deskripsi lengkap di tab ini lalu kirim ke Temu untuk di-screening AI.
+          </p>
+          <button id="btn-clip" class="btn-soft" type="button">Tangkap lowongan halaman ini</button>
+        </div>
+
+        <div class="card">
+          <h2>2. Isi Form Lamaran Otomatis</h2>
+          <p class="hint">
+            Isi kolom nama, email, HP, portofolio, gaji, surat pengantar, dan jawaban secara otomatis. Anda tetap mengecek &amp; menekan tombol Submit sendiri.
+          </p>
+          <button id="btn-autofill" class="btn-primary" type="button">Isi form dengan Temu</button>
+        </div>
+
+        <div class="card">
+          <h2>3. Jawab Pertanyaan Custom (AI)</h2>
+          <textarea
+            id="input-question"
+            rows="2"
+            placeholder="Tempel pertanyaan form di sini (mis. Ceritakan proyek React terbaik Anda)..."
+          ></textarea>
+          <button id="btn-ask-ai" class="btn-soft" type="button">Buat draf jawaban dari fakta profil</button>
+          <div id="ai-answer-wrap" class="answer-box hidden">
+            <p id="ai-answer-text"></p>
+            <button id="btn-copy-answer" class="btn-ghost-sm" type="button">Salin jawaban</button>
+          </div>
+        </div>
+
+        <a id="link-dashboard" class="footer-link" href="#" target="_blank" rel="noreferrer">
+          Buka dashboard Temu &rarr;
+        </a>
+      </section>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

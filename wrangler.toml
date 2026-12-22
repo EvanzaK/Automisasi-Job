@@ -1,0 +1,35 @@
+name = "temu-asisten-lamaran"
+main = "server/worker.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+# Cloudflare D1 Database (Target biaya Rp0)
+# Buat database: npx wrangler d1 create temu-db
+# Jalankan migrasi: npx wrangler d1 migrations apply temu-db --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "temu-db"
+database_id = "53240978-feee-4451-8b59-76966206530d"
+migrations_dir = "migrations"
+
+# Cloudflare Workers AI (Kuota gratis 10.000 Neurons/hari)
+[ai]
+binding = "AI"
+
+# Cron Trigger untuk pemulihan antrean tertunda dan pemeriksaan jadwal (Rp0)
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+TIMEZONE = "Asia/Jakarta"
+AI_DAILY_NEURON_LIMIT = "10000"
+AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# Untuk produksi, atur secret melalui `wrangler secret put`:
+# - OWNER_PASSWORD_HASH (atau OWNER_PASSWORD untuk inisialisasi awal)
+# - SESSION_SECRET
+# - IMPORT_WEBHOOK_SECRET
