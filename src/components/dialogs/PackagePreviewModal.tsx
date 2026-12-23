@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Printer } from 'lucide-react';
+import { Check, Copy, Download, Printer } from 'lucide-react';
 import type { JobItemDTO } from '@shared/types';
 import { CompanyLogo } from '../BrandIcons';
 import { Modal } from '../Modal';
@@ -72,11 +72,22 @@ export function PackagePreviewModal({
             type="button"
             disabled={!isFullyApproved}
             onClick={() => onPrint(job)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-temu-primary px-5 text-[13.5px] font-medium text-white hover:bg-temu-primary-hover disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-temu-border bg-white px-4 text-[13.5px] font-medium text-temu-ink hover:bg-temu-panel disabled:opacity-50"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            Cetak / PDF
+            Cetak
           </button>
+          {isFullyApproved && (
+            <a
+              href={`/api/w/${job.workspace}/jobs/${job.id}/cv.pdf`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-temu-primary px-5 text-[13.5px] font-medium text-white hover:bg-temu-primary-hover"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Unduh PDF
+            </a>
+          )}
         </>
       }
     >

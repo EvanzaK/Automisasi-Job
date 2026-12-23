@@ -324,6 +324,27 @@ export interface EmailOutboxItemDTO {
   sentAt: string | null;
 }
 
+export type DiscoveryProvider =
+  | 'remotive'
+  | 'jobicy'
+  | 'arbeitnow'
+  | 'greenhouse'
+  | 'lever'
+  | 'ashby';
+
+export interface DiscoverySourceDTO {
+  id: string;
+  workspace: WorkspaceMode;
+  provider: DiscoveryProvider;
+  label: string;
+  target: string;
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastFoundCount: number;
+  lastImportedCount: number;
+  lastError: string | null;
+}
+
 export interface WorkspaceSnapshotDTO {
   workspace: WorkspaceMode;
   authenticated: boolean;
@@ -333,6 +354,7 @@ export interface WorkspaceSnapshotDTO {
   notifications: NotificationItemDTO[];
   answerBank: AnswerBankItemDTO[];
   outbox: EmailOutboxItemDTO[];
+  discoverySources: DiscoverySourceDTO[];
   quota: QuotaSummaryDTO;
   analytics: AnalyticsSummaryDTO;
   aiStatus: AiStatusDTO;

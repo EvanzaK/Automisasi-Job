@@ -45,6 +45,9 @@ import {
   extractJobRequirementsWithAi,
   generateCustomFormAnswerWithAi,
 } from './services/ai';
+import { addDiscoverySource, runActiveDiscovery } from './services/discovery';
+import { generateAtsCvPdfBytes } from '../shared/pdf-generator';
+import { matchAnswerBank } from '../shared/engine';
 
 export interface AppEnv extends AuthEnv, AiEnv {
   DB: D1DatabaseLike;
@@ -1421,6 +1424,245 @@ export function createApp(getEnv: () => AppEnv) {
       question: parsed.data.question,
     });
     return c.json(res);
+  });
+
+  // Modul 2 v2: Batch AI + Answer Bank resolution for all open-ended questions on a job form
+  app.post('/api/w/:workspace/autofill/answers-batch', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const env = getEnv();
+    const db = getDb(env);
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = z
+      .object({
+        jobTitle: z.string().default('Posisi yang dilamar'),
+        company: z.string().default('Perusahaan'),
+        questions: z
+          .array(
+            z.object({
+              fieldId: z.string(),
+              question: z.string().min(2).max(500),
+            })
+          )
+          .min(1)
+          .max(10),
+      })
+      .safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Daftar pertanyaan tidak valid.' }, 400);
+
+    const authed = await isOwnerAuthenticated(db, c.req.header('cookie'), c.req.header('authorization'), env);
+    const snapshot = await getWorkspaceSnapshot(db, ws, authed, env);
+    const results: Array<{ fieldId: string; question: string; answer: string; source: 'bank' | 'ai' }> =
+      [];
+
+    for (const q of parsed.data.questions) {
+      const qLower = q.question.toLowerCase();
+      const category = /gaji|salary|kompensasi/.test(qLower)
+        ? 'salary'
+        : /mulai|start|notice|availability/.test(qLower)
+          ? 'availability'
+          : /pengalaman|experience|tahun|years/.test(qLower)
+            ? 'experience_years'
+            : /mengapa|why|tertarik|motivation/.test(qLower)
+              ? 'motivation'
+              : 'general';
+      const language = /\b(why|what|how|tell|describe|salary|notice|experience|your)\b/i.test(
+        q.question
+      )
+        ? 'en'
+        : 'id';
+
+      const bankMatch = matchAnswerBank(
+        q.question,
+        {
+          category,
+          language,
+          currency: category === 'salary' ? 'IDR' : undefined,
+          period: category === 'salary' ? 'monthly' : 'none',
+        },
+        snapshot.answerBank
+      );
+
+      if (bankMatch) {
+        results.push({
+          fieldId: q.fieldId,
+          question: q.question,
+          answer: bankMatch.answerText,
+          source: 'bank',
+        });
+      } else {
+        const aiRes = await generateCustomFormAnswerWithAi(db, ws, env, {
+          profile: snapshot.profile,
+          jobTitle: parsed.data.jobTitle,
+          company: parsed.data.company,
+          question: q.question,
+        });
+        results.push({
+          fieldId: q.fieldId,
+          question: q.question,
+          answer: aiRes.answer,
+          source: 'ai',
+        });
+      }
+    }
+
+    return c.json({ answers: results });
+  });
+
+  // Modul 2 v2: Batch clip listing cards from Glints / LinkedIn / web loker search results
+  app.post('/api/w/:workspace/jobs/clip-batch', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const env = getEnv();
+    const db = getDb(env);
+    await ensureWorkspaceSeeded(db, ws);
+
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = z
+      .object({
+        source: z.enum(['linkedin', 'glints', 'manual']).default('manual'),
+        items: z
+          .array(
+            z.object({
+              title: z.string().min(2).max(160),
+              company: z.string().min(1).max(140),
+              location: z.string().default('Indonesia'),
+              applyUrl: z.string().min(5),
+              description: z.string().default(''),
+            })
+          )
+          .min(1)
+          .max(25),
+      })
+      .safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Daftar lowongan halaman tidak valid.' }, 400);
+
+    const res = await importEmailNotification(db, ws, env, {
+      source: parsed.data.source,
+      messageId: `clip-batch-${Date.now()}`,
+      subject: `Batch Clip (${parsed.data.items.length} loker)`,
+      bodyText: '',
+      structuredItems: parsed.data.items,
+    });
+
+    return c.json({
+      ok: true,
+      importedCount: res.importedCount,
+      duplicateCount: res.duplicateCount,
+      jobIds: res.jobIds,
+    });
+  });
+
+  // Real binary ATS-friendly CV PDF download (for Chrome Extension <input type="file"> auto-attach & dashboard download)
+  app.get('/api/w/:workspace/profile/cv.pdf', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const env = getEnv();
+    const db = getDb(env);
+    const profile = await loadProfile(db, ws);
+    const bytes = generateAtsCvPdfBytes({ profile });
+    const safeName = `CV_${profile.displayName.replace(/[^a-z0-9]+/gi, '_')}.pdf`;
+    return new Response(bytes as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="${safeName}"`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  });
+
+  app.get('/api/w/:workspace/jobs/:jobId/cv.pdf', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const jobId = c.req.param('jobId');
+    const env = getEnv();
+    const db = getDb(env);
+    const authed = await isOwnerAuthenticated(db, c.req.header('cookie'), c.req.header('authorization'), env);
+    const snapshot = await getWorkspaceSnapshot(db, ws, authed, env);
+    const job = snapshot.jobs.find((j) => j.id === jobId);
+    if (!job) return c.json({ error: 'Lowongan tidak ditemukan.' }, 404);
+    if (!job.cvApproved || job.cvNeedsReReview || job.hasUnverifiedClaim) {
+      return c.json(
+        { error: 'Ekspor PDF diblokir sebelum draf CV untuk posisi ini ditinjau dan disetujui.' },
+        409
+      );
+    }
+
+    const bytes = generateAtsCvPdfBytes({
+      profile: snapshot.profile,
+      jobTitle: job.title,
+      company: job.company,
+      cvDraftText: job.cvDraftText,
+    });
+    const safeName = `CV_${snapshot.profile.displayName}_${job.title}`
+      .replace(/[^a-z0-9]+/gi, '_')
+      .slice(0, 80);
+    return new Response(bytes as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="${safeName}.pdf"`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  });
+
+  // Active Internet Job Discovery endpoints
+  app.post('/api/w/:workspace/discovery/run', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const env = getEnv();
+    const db = getDb(env);
+    const summary = await runActiveDiscovery(db, ws, env, { maxImportPerRun: 12 });
+    const authed = await isOwnerAuthenticated(db, c.req.header('cookie'), c.req.header('authorization'), env);
+    const snapshot = await getWorkspaceSnapshot(db, ws, authed, env);
+    return c.json({ ...snapshot, discoverySummary: summary });
+  });
+
+  app.post('/api/w/:workspace/discovery/sources', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const env = getEnv();
+    const db = getDb(env);
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = z
+      .object({
+        provider: z.enum(['remotive', 'jobicy', 'arbeitnow', 'greenhouse', 'lever', 'ashby']),
+        label: z.string().min(2).max(100),
+        target: z.string().max(120).default(''),
+      })
+      .safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Data sumber pencarian internet tidak valid.' }, 400);
+
+    await addDiscoverySource(db, ws, parsed.data);
+    const authed = await isOwnerAuthenticated(db, c.req.header('cookie'), c.req.header('authorization'), env);
+    return c.json(await getWorkspaceSnapshot(db, ws, authed, env), 201);
+  });
+
+  app.patch('/api/w/:workspace/discovery/sources/:id', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const id = c.req.param('id');
+    const env = getEnv();
+    const db = getDb(env);
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = z.object({ enabled: z.boolean() }).safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Status sumber tidak valid.' }, 400);
+
+    await db
+      .update(schema.discoverySources)
+      .set({ enabled: parsed.data.enabled ? 1 : 0, updatedAt: new Date().toISOString() })
+      .where(and(eq(schema.discoverySources.workspace, ws), eq(schema.discoverySources.id, id)));
+
+    const authed = await isOwnerAuthenticated(db, c.req.header('cookie'), c.req.header('authorization'), env);
+    return c.json(await getWorkspaceSnapshot(db, ws, authed, env));
+  });
+
+  app.delete('/api/w/:workspace/discovery/sources/:id', async (c) => {
+    const ws = parseWorkspaceParam(c.req.param('workspace'))!;
+    const id = c.req.param('id');
+    const env = getEnv();
+    const db = getDb(env);
+    await db
+      .delete(schema.discoverySources)
+      .where(and(eq(schema.discoverySources.workspace, ws), eq(schema.discoverySources.id, id)));
+
+    const authed = await isOwnerAuthenticated(db, c.req.header('cookie'), c.req.header('authorization'), env);
+    return c.json(await getWorkspaceSnapshot(db, ws, authed, env));
   });
 
   // Trigger queue recovery & email sync test (FR-15, FR-30)

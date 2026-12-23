@@ -45,6 +45,7 @@ import {
   type AiEnv,
 } from './ai';
 import { parseNotificationEmail } from './email-parser';
+import { loadDiscoverySources } from './discovery';
 import { subtleCrypto } from './webcrypto';
 
 function safeJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -1362,6 +1363,7 @@ export async function getWorkspaceSnapshot(
   const quota = await getQuotaSummary(db, workspace);
   const analytics = computeAnalytics(workspace, jobItems, appRows, configs, profile);
   const aiStatus = await getAiStatus(db, workspace, env);
+  const discoverySources = await loadDiscoverySources(db, workspace);
   const outbox: EmailOutboxItemDTO[] = outboxRows.map((o) => ({
     id: o.id,
     workspace,
@@ -1387,6 +1389,7 @@ export async function getWorkspaceSnapshot(
     notifications,
     answerBank,
     outbox,
+    discoverySources,
     quota,
     analytics,
     aiStatus,

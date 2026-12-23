@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Temu Autofill Companion</title>
+    <title>Temu Autofill Companion v2</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -12,7 +12,7 @@
         <div class="brand">
           <span class="logo-dot" aria-hidden="true">T</span>
           <div>
-            <h1>Temu Companion</h1>
+            <h1>Temu Companion v2</h1>
             <p id="conn-badge" class="sub">Belum terhubung</p>
           </div>
         </div>
@@ -41,27 +41,35 @@
       <!-- Main Actions View -->
       <section id="view-main" class="stack hidden">
         <div class="card">
-          <h2>1. Tangkap &amp; Screening Lowongan</h2>
+          <h2>1. Isi Form Penuh + Upload PDF CV + Jawab AI</h2>
           <p class="hint">
-            Baca judul, perusahaan, dan deskripsi lengkap di tab ini lalu kirim ke Temu untuk di-screening AI.
+            Isi teks, dropdown, radio, lampirkan PDF CV otomatis, dan jawab pertanyaan custom di halaman ini sekaligus. Anda tinggal cek &amp; klik Submit.
+          </p>
+          <button id="btn-autofill" class="btn-primary" type="button">
+            Isi form penuh dengan Temu
+          </button>
+          <button id="btn-mark-applied" class="btn-soft hidden" type="button">
+            Tandai sudah dilamar di Temu
+          </button>
+        </div>
+
+        <div class="card">
+          <h2>2. Tangkap &amp; Screening Loker (Glints / LinkedIn / Web)</h2>
+          <p class="hint">
+            Kirim 1 lowongan detail atau pindai banyak kartu loker di halaman pencarian sekaligus untuk difilter otomatis oleh Temu.
           </p>
           <button id="btn-clip" class="btn-soft" type="button">Tangkap lowongan halaman ini</button>
+          <button id="btn-scan-list" class="btn-soft" type="button">
+            Pindai daftar loker di halaman ini
+          </button>
         </div>
 
         <div class="card">
-          <h2>2. Isi Form Lamaran Otomatis</h2>
-          <p class="hint">
-            Isi kolom nama, email, HP, portofolio, gaji, surat pengantar, dan jawaban secara otomatis. Anda tetap mengecek &amp; menekan tombol Submit sendiri.
-          </p>
-          <button id="btn-autofill" class="btn-primary" type="button">Isi form dengan Temu</button>
-        </div>
-
-        <div class="card">
-          <h2>3. Jawab Pertanyaan Custom (AI)</h2>
+          <h2>3. Bantuan 1 Pertanyaan Manual (AI)</h2>
           <textarea
             id="input-question"
             rows="2"
-            placeholder="Tempel pertanyaan form di sini (mis. Ceritakan proyek React terbaik Anda)..."
+            placeholder="Tempel pertanyaan form bila ingin menyalin manual..."
           ></textarea>
           <button id="btn-ask-ai" class="btn-soft" type="button">Buat draf jawaban dari fakta profil</button>
           <div id="ai-answer-wrap" class="answer-box hidden">

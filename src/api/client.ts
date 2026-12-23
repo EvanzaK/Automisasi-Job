@@ -1,6 +1,7 @@
 import type {
   AnswerCategory,
   CountryScope,
+  DiscoveryProvider,
   DiscoverySource,
   EmptySalaryPolicy,
   JobLevel,
@@ -327,6 +328,50 @@ export const api = {
         'X-Temu-Import-Token': 'temu-dev-import-secret',
       },
       body: JSON.stringify({ workspace, ...payload }),
+    });
+  },
+
+  runDiscovery(workspace: WorkspaceMode): Promise<
+    WorkspaceSnapshotDTO & {
+      discoverySummary: {
+        sourcesChecked: number;
+        totalFetched: number;
+        totalMatchedFilter: number;
+        totalImported: number;
+        totalDuplicates: number;
+      };
+    }
+  > {
+    return requestJson(`/api/w/${workspace}/discovery/run`, { method: 'POST' });
+  },
+
+  addDiscoverySource(
+    workspace: WorkspaceMode,
+    payload: { provider: DiscoveryProvider; label: string; target: string }
+  ): Promise<WorkspaceSnapshotDTO> {
+    return requestJson(`/api/w/${workspace}/discovery/sources`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  toggleDiscoverySource(
+    workspace: WorkspaceMode,
+    sourceId: string,
+    enabled: boolean
+  ): Promise<WorkspaceSnapshotDTO> {
+    return requestJson(`/api/w/${workspace}/discovery/sources/${sourceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    });
+  },
+
+  deleteDiscoverySource(
+    workspace: WorkspaceMode,
+    sourceId: string
+  ): Promise<WorkspaceSnapshotDTO> {
+    return requestJson(`/api/w/${workspace}/discovery/sources/${sourceId}`, {
+      method: 'DELETE',
     });
   },
 };

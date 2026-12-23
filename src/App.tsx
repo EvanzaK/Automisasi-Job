@@ -255,8 +255,10 @@ export function App() {
           <OtomasiPage
             profile={snapshot.profile}
             configs={snapshot.configs}
+            discoverySources={snapshot.discoverySources}
             quota={snapshot.quota}
             aiStatus={snapshot.aiStatus}
+            busy={busy}
             onOpenNewConfig={() => setConfigModalState({ open: true, editing: null })}
             onEditConfig={(cfg) => setConfigModalState({ open: true, editing: cfg })}
             onToggleConfig={(cfg, nextEnabled) => {
@@ -275,6 +277,34 @@ export function App() {
               );
             }}
             onOpenEmailTest={() => setEmailTestOpen(true)}
+            onRunDiscovery={() => {
+              void runMutation(async () => {
+                const res = await api.runDiscovery(workspace);
+                const s = res.discoverySummary;
+                showToast(
+                  `Selesai: ${s.totalFetched} lowongan dipindai, ${s.totalMatchedFilter} cocok filter, ${s.totalImported} baru masuk.`
+                );
+                return res;
+              });
+            }}
+            onAddDiscoverySource={async (payload) => {
+              await runMutation(
+                () => api.addDiscoverySource(workspace, payload),
+                `Sumber "${payload.label}" ditambahkan.`
+              );
+            }}
+            onToggleDiscoverySource={(id, enabled) => {
+              void runMutation(
+                () => api.toggleDiscoverySource(workspace, id, enabled),
+                enabled ? 'Sumber pencarian diaktifkan.' : 'Sumber pencarian dijeda.'
+              );
+            }}
+            onDeleteDiscoverySource={(id) => {
+              void runMutation(
+                () => api.deleteDiscoverySource(workspace, id),
+                'Sumber pencarian dihapus.'
+              );
+            }}
           />
         )}
       </main>

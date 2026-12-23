@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Temu Autofill Companion",
-  "version": "1.0.0",
-  "description": "1-klik tangkap lowongan untuk screening AI dan isi form lamaran otomatis dari profil terverifikasi Temu.",
+  "version": "2.0.0",
+  "description": "1-klik pindai loker Glints/LinkedIn/web, auto-upload PDF CV, isi form lengkap (teks, dropdown, radio, pertanyaan AI) dari profil terverifikasi Temu.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": [
     "https://*.workers.dev/*",
@@ -10,7 +10,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Temu Autofill Companion"
+    "default_title": "Temu Autofill Companion v2"
   },
   "content_scripts": [
     {

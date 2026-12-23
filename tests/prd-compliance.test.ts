@@ -11,6 +11,10 @@ import {
 import type { AnswerBankItemDTO, ProfileDTO, SearchConfigDTO } from '../shared/types';
 import { createApp, type AppEnv } from '../server/app';
 import { createLocalD1 } from '../server/db/d1-local';
+import { drizzle } from 'drizzle-orm/d1';
+import * as schema from '../server/db/schema';
+import { runActiveDiscovery } from '../server/services/discovery';
+import { generateAtsCvPdfBytes } from '../shared/pdf-generator';
 
 const sampleProfile: ProfileDTO = {
   id: 'p1',
@@ -711,6 +715,138 @@ describe('Full-Stack API Compliance (FR-03, FR-08, FR-10, FR-17, FR-22, FR-24, F
         body: JSON.stringify({ toEmail: 'hr@example.com' }),
       });
       expect(demoEmailBlocked.status).toBe(409);
+    } finally {
+      localD1.close();
+    }
+  });
+
+  it('Active Internet Discovery, Pure-JS ATS PDF Generator, Batch Clip & Batch AI Answers', async () => {
+    const { app, env, localD1 } = await setupTestApp();
+    try {
+      // 1. Pure-JS PDF generator produces valid selectable PDF 1.4 bytes
+      const pdfBytes = generateAtsCvPdfBytes({
+        profile: sampleProfile,
+        jobTitle: 'Junior Frontend Developer',
+        company: 'Gojek',
+      });
+      const pdfText = new TextDecoder().decode(pdfBytes);
+      expect(pdfText.startsWith('%PDF-1.4')).toBe(true);
+      expect(pdfText).toContain('Kepin');
+      expect(pdfText).toContain('Aplikasi Manajemen Uang');
+      expect(pdfText.trim().endsWith('%%EOF')).toBe(true);
+
+      // Login as owner
+      const loginRes = await app.request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: 'secret-test-password' }),
+      });
+      const { token } = (await loginRes.json()) as { token: string };
+      const authHeaders = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+
+      // Profile CV PDF endpoint returns real application/pdf
+      const pdfHttp = await app.request('/api/w/private/profile/cv.pdf', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(pdfHttp.status).toBe(200);
+      expect(pdfHttp.headers.get('content-type')).toContain('application/pdf');
+
+      // 2. Active Internet Discovery with mocked external APIs (filters out Senior & US-only, imports Junior Worldwide)
+      const db = drizzle(localD1 as unknown as Parameters<typeof drizzle>[0], { schema });
+      const mockFetch = (async (url: string | URL) => {
+        const u = String(url);
+        if (u.includes('remotive.com')) {
+          return new Response(
+            JSON.stringify({
+              jobs: [
+                {
+                  id: 501,
+                  title: 'Junior Frontend Developer (React)',
+                  company_name: 'RemoteIndo',
+                  candidate_required_location: 'Worldwide',
+                  url: 'https://remotive.com/jobs/501',
+                  description:
+                    '<p>Build web apps with React and JavaScript. Open worldwide including Indonesia.</p>',
+                },
+                {
+                  id: 502,
+                  title: 'Senior Principal Architect',
+                  company_name: 'BigCorp',
+                  candidate_required_location: 'Worldwide',
+                  url: 'https://remotive.com/jobs/502',
+                  description: '<p>Requires 10 years experience.</p>',
+                },
+                {
+                  id: 503,
+                  title: 'Junior Frontend Developer',
+                  company_name: 'USOnlyCo',
+                  candidate_required_location: 'US Only',
+                  url: 'https://remotive.com/jobs/503',
+                  description: '<p>US only React role.</p>',
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const discSummary = await runActiveDiscovery(db, 'private', env, {
+        fetchFn: mockFetch,
+        maxImportPerRun: 10,
+      });
+      expect(discSummary.totalImported).toBe(1);
+      expect(discSummary.totalMatchedFilter).toBe(1);
+
+      // 3. Batch Clip (Glints search page) & Batch AI Answers
+      const batchClip = await app.request('/api/w/private/jobs/clip-batch', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          source: 'glints',
+          items: [
+            {
+              title: 'Junior Frontend Developer',
+              company: 'StartupA',
+              location: 'Jakarta',
+              applyUrl: 'https://glints.com/id/opportunities/jobs/startup-a-fe',
+              description: 'React JavaScript developer in Jakarta Indonesia.',
+            },
+            {
+              title: 'Web Developer',
+              company: 'StartupB',
+              location: 'Semarang',
+              applyUrl: 'https://glints.com/id/opportunities/jobs/startup-b-web',
+              description: 'React Laravel developer in Semarang Indonesia.',
+            },
+          ],
+        }),
+      });
+      expect(batchClip.status).toBe(200);
+      const batchClipJson = (await batchClip.json()) as { importedCount: number };
+      expect(batchClipJson.importedCount).toBe(2);
+
+      const batchAnswers = await app.request('/api/w/private/autofill/answers-batch', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          jobTitle: 'Junior Frontend Developer',
+          company: 'StartupA',
+          questions: [
+            { fieldId: 'temu-q-1', question: 'Ceritakan proyek React terbaik yang pernah Anda bangun?' },
+          ],
+        }),
+      });
+      expect(batchAnswers.status).toBe(200);
+      const batchAnsJson = (await batchAnswers.json()) as {
+        answers: Array<{ fieldId: string; answer: string }>;
+      };
+      expect(batchAnsJson.answers.length).toBe(1);
+      expect(batchAnsJson.answers[0].answer.length).toBeGreaterThan(10);
     } finally {
       localD1.close();
     }

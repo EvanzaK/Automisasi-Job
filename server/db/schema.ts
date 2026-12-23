@@ -305,3 +305,24 @@ export const emailOutbox = sqliteTable(
     appUnique: uniqueIndex('uq_email_outbox_app').on(table.applicationId),
   })
 );
+
+export const discoverySources = sqliteTable(
+  'discovery_sources',
+  {
+    id: text('id').primaryKey(),
+    workspace: text('workspace').notNull(),
+    provider: text('provider').notNull(),
+    label: text('label').notNull(),
+    target: text('target').notNull().default(''),
+    enabled: integer('enabled').notNull().default(1),
+    lastRunAt: text('last_run_at'),
+    lastFoundCount: integer('last_found_count').notNull().default(0),
+    lastImportedCount: integer('last_imported_count').notNull().default(0),
+    lastError: text('last_error'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => ({
+    workspaceIdx: index('idx_discovery_sources_workspace').on(table.workspace),
+  })
+);
