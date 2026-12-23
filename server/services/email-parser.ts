@@ -67,15 +67,25 @@ export function inferCountryScope(location: string, text: string): CountryScope 
 }
 
 export function inferLevel(title: string, desc: string): JobLevel {
-  const combined = `${title} ${desc}`.toLowerCase();
-  if (/\b(senior|sr\.?|lead|principal|staff|architect|head of|manager)\b/.test(combined)) {
+  const titleLower = title.toLowerCase();
+  // Check job title first so phrases like "work with senior engineers" in description don't misclassify junior roles
+  if (/\b(senior|sr\.?|lead|principal|staff|architect|head of|vp|vice president|director|manager)\b/.test(titleLower)) {
     return 'senior';
   }
-  if (/\b(fresh graduate|lulusan baru|entry level|intern|magang)\b/.test(combined)) {
+  if (/\b(fresh graduate|lulusan baru|entry level|intern|magang|trainee|graduate)\b/.test(titleLower)) {
     return 'fresh_graduate';
   }
-  if (/\b(junior|jr\.?|associate)\b/.test(combined)) return 'junior';
-  if (/\b(mid|middle|intermediate)\b/.test(combined)) return 'mid';
+  if (/\b(junior|jr\.?|associate)\b/.test(titleLower)) return 'junior';
+  if (/\b(mid|middle|intermediate)\b/.test(titleLower)) return 'mid';
+
+  // Only fall back to explicit experience-requirement phrasing in description
+  const descLower = desc.toLowerCase();
+  if (/\b(5\+?\s*years?|6\+?\s*years?|7\+?\s*years?|8\+?\s*years?|5\+?\s*tahun|senior-level)\b/.test(descLower)) {
+    return 'senior';
+  }
+  if (/\b(fresh graduate|lulusan baru|entry-level|0-1\s*year|0-2\s*year)\b/.test(descLower)) {
+    return 'fresh_graduate';
+  }
   return 'junior';
 }
 
